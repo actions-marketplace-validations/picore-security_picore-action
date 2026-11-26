@@ -1,9 +1,47 @@
 name: picore/upload
-description: Upload step of the picore action.
+description: Upload results produced by picore/scan to the picore platform with the picore CLI. Requires a git checkout of the repository.
+
+inputs:
+  client-id:
+    description: picore service account client ID
+    required: true
+  client-secret:
+    description: picore service account client secret
+    required: true
+  api-url:
+    description: picore API base URL
+    default: https://picore.dev/api/v1
+  output-dir:
+    description: Directory containing trivy.json and meta.json from picore/scan
+    default: picore-results
+  cli-version:
+    description: Version of the picore CLI (@picore/cli) used for the upload
+    default: 0.0.5
+  fail-on-upload-error:
+    description: Fail the job if the upload fails
+    default: "true"
+
+outputs:
+  scan-id:
+    description: ID of the scan created in picore
+    value: ${{ steps.upload.outputs.scan-id }}
 
 runs:
   using: composite
   steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
     - name: Upload
+      id: upload
       shell: bash
-      run: echo "picore upload: running..."
+      run: '"$GITHUB_ACTION_PATH/../scripts/upload.sh"'
+      env:
+        PICORE_CLIENT_ID: ${{ inputs.client-id }}
+        PICORE_CLIENT_SECRET: ${{ inputs.client-secret }}
+        PICORE_API_URL: ${{ inputs.api-url }}
+        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
+        PICORE_CLI_VERSION: ${{ inputs.cli-version }}
+        PICORE_FAIL_ON_UPLOAD_ERROR: ${{ inputs.fail-on-upload-error }}

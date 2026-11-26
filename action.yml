@@ -1,16 +1,127 @@
 name: picore-action
-description: Application security action combining scan and upload capabilities.
+description: Scan your repository for vulnerable dependencies, secrets and IaC misconfigurations, and upload results to picore.
 author: PicAppSec
 
 branding:
   icon: shield
   color: blue
 
+inputs:
+  # ── Scan ──
+  scan-types:
+    description: "Comma-separated scan types: dependency, secret, iac"
+    default: dependency,secret,iac
+  path:
+    description: Path to scan, relative to the workspace
+    default: .
+  severity:
+    description: Severities to report (Trivy format)
+    default: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+  ignore-unfixed:
+    description: Ignore vulnerabilities without a fix available
+    default: "false"
+  skip-dirs:
+    description: Comma-separated directories to skip
+    default: ""
+  sarif:
+    description: Also produce a SARIF file for GitHub Code Scanning
+    default: "false"
+  fail-on:
+    description: "Fail the job if findings at or above this severity exist: none, low, medium, high, critical"
+    default: none
+  output-dir:
+    description: Directory where results are written
+    default: picore-results
+  trivy-version:
+    description: Trivy version to install (e.g. v0.58.0) or latest
+    default: latest
+  # ── Upload ──
+  client-id:
+    description: picore service account client ID. Upload is skipped when empty.
+    default: ""
+  client-secret:
+    description: picore service account client secret
+    default: ""
+  api-url:
+    description: picore API base URL
+    default: https://picore.dev/api/v1
+  cli-version:
+    description: Version of the picore CLI (@picore/cli) used for the upload
+    default: 0.0.5
+  fail-on-upload-error:
+    description: Fail the job if the upload fails
+    default: "true"
+
+outputs:
+  report-path:
+    description: Path to the Trivy JSON report
+    value: ${{ steps.scan.outputs.report-path }}
+  sarif-path:
+    description: Path to the SARIF report (when sarif is true)
+    value: ${{ steps.scan.outputs.sarif-path }}
+  critical:
+    description: Number of critical findings
+    value: ${{ steps.scan.outputs.critical }}
+  high:
+    description: Number of high findings
+    value: ${{ steps.scan.outputs.high }}
+  medium:
+    description: Number of medium findings
+    value: ${{ steps.scan.outputs.medium }}
+  low:
+    description: Number of low findings
+    value: ${{ steps.scan.outputs.low }}
+  total:
+    description: Total number of findings
+    value: ${{ steps.scan.outputs.total }}
+  scan-id:
+    description: ID of the scan created in picore
+    value: ${{ steps.upload.outputs.scan-id }}
+
 runs:
   using: composite
   steps:
-    - name: Run scan
-      uses: ./scan
+    - name: Scan
+      id: scan
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/scripts/scan.sh"'
+      env:
+        PICORE_SCAN_TYPES: ${{ inputs.scan-types }}
+        PICORE_SCAN_PATH: ${{ inputs.path }}
+        PICORE_SEVERITY: ${{ inputs.severity }}
+        PICORE_IGNORE_UNFIXED: ${{ inputs.ignore-unfixed }}
+        PICORE_SKIP_DIRS: ${{ inputs.skip-dirs }}
+        PICORE_SARIF: ${{ inputs.sarif }}
+        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
+        PICORE_TRIVY_VERSION: ${{ inputs.trivy-version }}
 
-    - name: Run upload
-      uses: ./upload
+    - name: Set up Node.js
+      if: inputs.client-id != ''
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: Upload
+      id: upload
+      if: inputs.client-id != ''
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/scripts/upload.sh"'
+      env:
+        PICORE_CLIENT_ID: ${{ inputs.client-id }}
+        PICORE_CLIENT_SECRET: ${{ inputs.client-secret }}
+        PICORE_API_URL: ${{ inputs.api-url }}
+        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
+        PICORE_CLI_VERSION: ${{ inputs.cli-version }}
+        PICORE_FAIL_ON_UPLOAD_ERROR: ${{ inputs.fail-on-upload-error }}
+
+    - name: Upload skipped
+      if: inputs.client-id == ''
+      shell: bash
+      run: echo "::notice::picore upload skipped (no client-id provided)"
+
+    - name: Severity gate
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/scripts/gate.sh"'
+      env:
+        PICORE_FAIL_ON: ${{ inputs.fail-on }}
+        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}

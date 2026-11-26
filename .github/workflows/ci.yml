@@ -30,3 +30,43 @@ jobs:
                   yaml.safe_load(fh)
               print(f'OK: {f}')
           "
+
+      - name: ShellCheck scripts
+        run: shellcheck scripts/*.sh
+
+  smoke-test:
+    name: Smoke test (${{ matrix.os }})
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Full action (upload skipped without credentials)
+        id: full
+        uses: ./
+        with:
+          sarif: "true"
+          output-dir: full-results
+
+      - name: Scan sub-action only
+        id: scan
+        uses: ./scan
+        with:
+          scan-types: secret,iac
+          output-dir: scan-results
+
+      - name: Check outputs
+        env:
+          FULL_TOTAL: ${{ steps.full.outputs.total }}
+          FULL_SARIF: ${{ steps.full.outputs.sarif-path }}
+          SCAN_TOTAL: ${{ steps.scan.outputs.total }}
+        run: |
+          test -n "$FULL_TOTAL" && test -n "$SCAN_TOTAL"
+          test -s full-results/trivy.json && test -s full-results/meta.json
+          test -s "$FULL_SARIF"
+          jq -e '.status == "completed"' full-results/meta.json
+          jq -e '.scan_types == ["secret","iac"]' scan-results/meta.json
