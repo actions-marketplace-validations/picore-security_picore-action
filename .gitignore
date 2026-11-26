@@ -1,0 +1,13 @@
+# OS
+.DS_Store
+
+# Editors / IDE
+.idea/
+.vscode/
+
+# Claude Code (local settings only)
+.claude/settings.local.json
+
+# Local scan results produced by scripts/scan.sh
+picore-results/
+*-results/
