@@ -1,5 +1,5 @@
 name: picore/upload
-description: Upload results produced by picore/scan to the picore platform with the picore CLI. Requires a git checkout of the repository.
+description: Upload the results written by picore/scan to picore and apply the organization's build policy. Requires a git checkout of the repository.
 
 inputs:
   client-id:
@@ -12,36 +12,26 @@ inputs:
     description: picore API base URL
     default: https://picore.dev/api/v1
   output-dir:
-    description: Directory containing trivy.json and meta.json from picore/scan
+    description: Directory containing report.json from picore/scan, relative to the workspace
     default: picore-results
-  cli-version:
-    description: Version of the picore CLI (@picore/cli) used for the upload
-    default: 0.0.5
   fail-on-upload-error:
-    description: Fail the job if the upload fails
+    description: Fail the job if the upload fails or the build policy cannot be evaluated
     default: "true"
 
 outputs:
   scan-id:
     description: ID of the scan created in picore
-    value: ${{ steps.upload.outputs.scan-id }}
+  verdict:
+    description: "Build policy verdict returned by picore: pass, fail or error"
 
 runs:
-  using: composite
-  steps:
-    - name: Set up Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: "22"
-
-    - name: Upload
-      id: upload
-      shell: bash
-      run: '"$GITHUB_ACTION_PATH/../scripts/upload.sh"'
-      env:
-        PICORE_CLIENT_ID: ${{ inputs.client-id }}
-        PICORE_CLIENT_SECRET: ${{ inputs.client-secret }}
-        PICORE_API_URL: ${{ inputs.api-url }}
-        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
-        PICORE_CLI_VERSION: ${{ inputs.cli-version }}
-        PICORE_FAIL_ON_UPLOAD_ERROR: ${{ inputs.fail-on-upload-error }}
+  using: docker
+  # Keep in sync with ../action.yml.
+  image: docker://ghcr.io/picore-hq/picore-cli:0.1.0
+  args: [upload, scan]
+  env:
+    PICORE_FROM_DIR: ${{ inputs.output-dir }}
+    PICORE_CLIENT_ID: ${{ inputs.client-id }}
+    PICORE_CLIENT_SECRET: ${{ inputs.client-secret }}
+    PICORE_API_URL: ${{ inputs.api-url }}
+    PICORE_FAIL_ON_UPLOAD_ERROR: ${{ inputs.fail-on-upload-error }}

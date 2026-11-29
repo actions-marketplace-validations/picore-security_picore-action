@@ -1,23 +1,23 @@
 # picore-action
 
-GitHub Action for application security. It scans your repository with [Trivy](https://trivy.dev) for:
+GitHub Action for application security. It scans your repository for:
 
-| Scan type    | What it finds                                                  |
-|--------------|----------------------------------------------------------------|
-| `dependency` | Known vulnerabilities (CVE/GHSA) in your dependencies          |
-| `secret`     | Hard-coded secrets (API keys, tokens, private keys…)           |
-| `iac`        | Misconfigurations in Dockerfile, Terraform, Kubernetes, etc.   |
+| Scan type    | What it finds                                                  | Tool |
+|--------------|----------------------------------------------------------------|------|
+| `code-security` | Vulnerabilities in your code: injections (SQL, command, code), path traversal, SSRF, XSS, insecure deserialization, disabled TLS checks, weak crypto… for JS/TS, Python, Java, Go, PHP, Ruby and C#, including flows across files | Opengrep with the picore rules |
+| `dependency` | Known vulnerabilities (CVE/GHSA) in your dependencies          | Trivy |
+| `secret`     | Hard-coded secrets (API keys, tokens, private keys…)           | Trivy |
+| `iac`        | Misconfigurations in Dockerfile, Terraform, Kubernetes, etc.   | Trivy |
 
-Then it uploads the results to the [picore](https://picore.dev) platform.
+Then it uploads the findings to the [picore](https://picore.dev) platform, which applies your organization's **build policy** (Rules & Policies → Policies) and tells the action whether the build must fail.
 
-The action is made of two sub-actions that can also be used on their own:
+The action runs the [picore CLI](https://www.npmjs.com/package/@picore/cli) in the picore scanner image (`ghcr.io/picore-hq/picore-cli`), which ships the CLI and pinned versions of the scanners. It is a Docker action: **it runs on Linux runners** (`ubuntu-latest`, `ubuntu-24.04-arm`, or self-hosted Linux runners with Docker). The scans only read files, so a Linux job gives the same results for any project, including macOS or Windows ones.
 
-- **`scan`** runs Trivy, writes `trivy.json` and `meta.json` (plus `trivy.sarif` if you ask for it) to `output-dir`, and adds a summary table to the job.
-- **`upload`** sends the report to picore with the [picore CLI](https://www.npmjs.com/package/@picore/cli) (`@picore/cli`), authenticated with your service account. The CLI attaches the scan to the repository, branch and commit of the git checkout (on pull requests, the source branch). It needs Node.js 22, which the action sets up with `actions/setup-node`.
+Only findings are uploaded, never your source code.
 
 ## Usage
 
-### Full action (scan + upload)
+### Full action (scan + upload + build policy)
 
 ```yaml
 jobs:
@@ -25,14 +25,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: picore-hq/picore-action@v0.0.2
+      - uses: picore-hq/picore-action@v0.1.0
         with:
           client-id: ${{ secrets.PICORE_CLIENT_ID }}
           client-secret: ${{ secrets.PICORE_CLIENT_SECRET }}
-          fail-on: critical           # break the build on critical findings
 ```
 
-Without `client-id`, the upload is skipped and only the scan runs.
+The job fails when picore's build policy says so: configure it once for the whole organization in **Rules & Policies → Policies**. A rule is a minimum severity plus "new findings only", for every scan type or per scan type. A finding is new when the latest scan of the default branch did not detect it (on a pull request: introduced by its commits), so also run the action on the default branch to give pull requests a baseline. Findings marked as false positive, accepted risk or won't fix never block.
+
+Without `client-id`, the upload is skipped: the action only scans and reports, and never fails on findings.
 
 The upload needs the git checkout of the repository (with an `origin` remote): run it after `actions/checkout`.
 
@@ -45,10 +46,9 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: picore
-    uses: picore-hq/picore-action/scan@v0.0.2
+    uses: picore-hq/picore-action/scan@v0.1.0
     with:
       sarif: "true"
-      fail-on: high
   - uses: github/codeql-action/upload-sarif@v3
     if: always()
     with:
@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: picore-hq/picore-action/scan@v0.0.2
+      - uses: picore-hq/picore-action/scan@v0.1.0
       - uses: actions/upload-artifact@v4
         with: { name: picore-results, path: picore-results }
 
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@v4   # the CLI reads repository, branch and commit from git
       - uses: actions/download-artifact@v4
         with: { name: picore-results, path: picore-results }
-      - uses: picore-hq/picore-action/upload@v0.0.2
+      - uses: picore-hq/picore-action/upload@v0.1.0
         with:
           client-id: ${{ secrets.PICORE_CLIENT_ID }}
           client-secret: ${{ secrets.PICORE_CLIENT_SECRET }}
@@ -86,15 +86,12 @@ jobs:
 
 | Input | Default | Description |
 |---|---|---|
-| `scan-types` | `dependency,secret,iac` | Scan types to run |
-| `path` | `.` | Path to scan |
-| `severity` | `UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL` | Severities to report |
-| `ignore-unfixed` | `false` | Ignore vulnerabilities with no fix available |
-| `skip-dirs` | | Comma-separated directories to skip |
-| `sarif` | `false` | Also write a SARIF file |
-| `fail-on` | `none` | Fail if findings at or above `low` / `medium` / `high` / `critical` exist |
+| `scan-types` | `all` | `all` runs every scan type of the picore image (new types are picked up automatically), or a comma-separated list: `code-security`, `dependency`, `secret`, `iac` |
+| `path` | `.` | Directory to scan, relative to the workspace (e.g. `services/api` in a monorepo). Finding paths stay relative to the repository root |
+| `ignore-unfixed` | `false` | Ignore dependency vulnerabilities with no fix available |
+| `skip-dirs` | | Comma-separated directories to skip (`node_modules` is always skipped) |
+| `sarif` | `false` | Also write SARIF files (one per tool, in `<output-dir>/sarif`) |
 | `output-dir` | `picore-results` | Where results are written |
-| `trivy-version` | `latest` | Trivy version to install (for example `v0.76.2`) |
 
 ### Upload (`picore-action` and `picore-action/upload`)
 
@@ -103,8 +100,7 @@ jobs:
 | `client-id` | | picore service account client ID (needs the `scan:upload` permission) |
 | `client-secret` | | picore service account client secret |
 | `api-url` | `https://picore.dev/api/v1` | picore API base URL |
-| `cli-version` | `0.0.5` | Version of `@picore/cli` used for the upload |
-| `fail-on-upload-error` | `true` | Fail the job if the upload fails (otherwise only a warning) |
+| `fail-on-upload-error` | `true` | Fail the job if the upload fails or the build policy cannot be evaluated (otherwise only a warning) |
 | `output-dir` | `picore-results` | Directory that holds the scan results |
 
 ## Outputs
@@ -112,17 +108,35 @@ jobs:
 | Output | Description |
 |---|---|
 | `critical`, `high`, `medium`, `low`, `total` | Number of findings |
-| `report-path` | Path to the Trivy JSON report |
-| `sarif-path` | Path to the SARIF report |
+| `report-path` | Path to the picore scan report (`report.json`) |
+| `sarif-path` | Directory holding the SARIF files (pass it to `upload-sarif`) |
 | `scan-id` | ID of the scan created in picore (upload only) |
+| `verdict` | Build policy verdict: `pass`, `fail` or `error` (upload only) |
+
+## Results
+
+`output-dir` contains:
+
+- `report.json` — findings normalized by picore (what is uploaded), with counts per scan type and severity;
+- `trivy.json` and `opengrep.json` — the tools' raw reports;
+- `sarif/trivy.sarif` and `sarif/opengrep.sarif` — when `sarif` is `true`.
+
+## Upgrading from v0.0.x
+
+- The build is no longer failed by the action itself: `fail-on` is replaced by the build policy in picore (Rules & Policies → Policies).
+- `severity`, `trivy-version` and `cli-version` are removed: the scanner versions are pinned by the picore image.
+- `report-path` now points to `report.json`; Trivy's raw report is still written to `trivy.json`.
+- The action is now a Docker action and runs on Linux runners only.
 
 ## Release
 
-Push a semver tag to create a GitHub Release automatically and move the major tag (`v0` for `v0.x.y`) to it:
+1. Release `@picore/cli`: it publishes the scanner image `ghcr.io/picore-hq/picore-cli:<version>`.
+2. Set that image (pinned by digest) in `action.yml`, `scan/action.yml` and `upload/action.yml`.
+3. Push a semver tag to create a GitHub Release and move the major tag (`v0` for `v0.x.y`):
 
 ```bash
-git tag v0.0.2
-git push origin v0.0.2
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
 ## License
