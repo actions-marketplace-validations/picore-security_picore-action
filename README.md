@@ -104,6 +104,7 @@ jobs:
 | `client-secret` | | picore service account client secret |
 | `api-url` | `https://picore.dev/api/v1` | picore API base URL |
 | `fail-on-upload-error` | `true` | Fail the job if the upload fails or the build policy cannot be evaluated (otherwise only a warning) |
+| `fail-on-rules-error` | `true` | Fail the job if the organization rules cannot be downloaded (otherwise scan with the picore rules only, with a warning) |
 | `output-dir` | `picore-results` | Directory that holds the scan results |
 
 ## Outputs

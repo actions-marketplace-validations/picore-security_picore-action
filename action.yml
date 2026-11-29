@@ -39,6 +39,9 @@ inputs:
   fail-on-upload-error:
     description: Fail the job if the upload fails or the build policy cannot be evaluated
     default: "true"
+  fail-on-rules-error:
+    description: Fail the job if the organization rules (Rules & Policies) cannot be downloaded; when false, scan with the picore rules only
+    default: "true"
 
 outputs:
   report-path:
@@ -78,3 +81,4 @@ runs:
     PICORE_CLIENT_SECRET: ${{ inputs.client-secret }}
     PICORE_API_URL: ${{ inputs.api-url }}
     PICORE_FAIL_ON_UPLOAD_ERROR: ${{ inputs.fail-on-upload-error }}
+    PICORE_FAIL_ON_RULES_ERROR: ${{ inputs.fail-on-rules-error }}
