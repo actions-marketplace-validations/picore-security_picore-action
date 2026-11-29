@@ -3,7 +3,7 @@ description: Scan the repository (code security, dependencies, secrets, IaC) and
 
 inputs:
   scan-types:
-    description: "all (every scan type of the picore image), or comma-separated scan types: code-security, dependency, secret, iac"
+    description: "all (every scan type of the picore image), or comma-separated scan types: code-security, dependency, secret, iac, code-quality"
     default: all
   path:
     description: Path to scan, relative to the workspace

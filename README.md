@@ -5,6 +5,7 @@ GitHub Action for application security. It scans your repository for:
 | Scan type    | What it finds                                                  | Tool |
 |--------------|----------------------------------------------------------------|------|
 | `code-security` | Vulnerabilities in your code: injections (SQL, command, code), path traversal, SSRF, XSS, insecure deserialization, disabled TLS checks, weak crypto… for JS/TS, Python, Java, Go, PHP, Ruby and C#, including flows across files | Opengrep with the picore rules |
+| `code-quality` | Lines of code per language, complexity, duplication, dead code (JS/TS, Python). Shown in the job summary only: **never uploaded, never fails the build** | scc, Lizard, jscpd, knip, Vulture |
 | `dependency` | Known vulnerabilities (CVE/GHSA) in your dependencies          | Trivy |
 | `secret`     | Hard-coded secrets (API keys, tokens, private keys…)           | Trivy |
 | `iac`        | Misconfigurations in Dockerfile, Terraform, Kubernetes, etc.   | Trivy |
@@ -88,7 +89,7 @@ jobs:
 
 | Input | Default | Description |
 |---|---|---|
-| `scan-types` | `all` | `all` runs every scan type of the picore image (new types are picked up automatically), or a comma-separated list: `code-security`, `dependency`, `secret`, `iac` |
+| `scan-types` | `all` | `all` runs every scan type of the picore image (new types are picked up automatically), or a comma-separated list: `code-security`, `dependency`, `secret`, `iac`, `code-quality` |
 | `path` | `.` | Directory to scan, relative to the workspace (e.g. `services/api` in a monorepo). Finding paths stay relative to the repository root |
 | `ignore-unfixed` | `false` | Ignore dependency vulnerabilities with no fix available |
 | `skip-dirs` | | Comma-separated directories to skip (`node_modules` is always skipped) |

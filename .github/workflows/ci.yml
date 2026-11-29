@@ -74,5 +74,6 @@ jobs:
           test -s full-results/report.json && test -s full-results/trivy.json && test -s full-results/opengrep.json
           test -s "$FULL_SARIF/trivy.sarif" && test -s "$FULL_SARIF/opengrep.sarif"
           jq -e '.schema_version == 1 and ([.tools[].name] | sort) == ["opengrep","trivy"]' full-results/report.json
-          jq -e '.scan_types == ["code","dependency","secret","iac"]' full-results/report.json
+          jq -e '.scan_types == ["code","dependency","secret","iac","quality"]' full-results/report.json
+          jq -e '.quality.metrics.languages | length > 0' full-results/report.json
           jq -e '.scan_types == ["secret","iac"]' "$SCAN_REPORT"
