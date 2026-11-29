@@ -35,6 +35,8 @@ The job fails when picore's build policy says so: configure it once for the whol
 
 Without `client-id`, the upload is skipped: the action only scans and reports, and never fails on findings.
 
+With `client-id`, the organization rules managed in picore (Rules & Policies → Rules: custom code and secret rules, picore rules turned off) are applied to the scan.
+
 The upload needs the git checkout of the repository (with an `origin` remote): run it after `actions/checkout`.
 
 ### Scan only, with GitHub Code Scanning
