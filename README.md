@@ -5,7 +5,7 @@ GitHub Action for application security. It scans your repository for:
 | Scan type    | What it finds                                                  | Tool |
 |--------------|----------------------------------------------------------------|------|
 | `code-security` | Vulnerabilities in your code: injections (SQL, command, code), path traversal, SSRF, XSS, insecure deserialization, disabled TLS checks, weak crypto… for JS/TS, Python, Java, Go, PHP, Ruby and C#, including flows across files | Opengrep with the picore rules |
-| `code-quality` | Lines of code per language, complexity, duplication, dead code (JS/TS, Python). Shown in the job summary only: **never uploaded, never fails the build** | scc, Lizard, jscpd, knip, Vulture |
+| `code-quality` | Lines of code per language, complexity, duplication, dead Python code. Shown in the job summary only: **never uploaded, never fails the build**; no dependency needs to be installed | scc, Lizard, jscpd, Vulture |
 | `dependency` | Known vulnerabilities (CVE/GHSA) in your dependencies          | Trivy |
 | `secret`     | Hard-coded secrets (API keys, tokens, private keys…)           | Trivy |
 | `iac`        | Misconfigurations in Dockerfile, Terraform, Kubernetes, etc.   | Trivy |
