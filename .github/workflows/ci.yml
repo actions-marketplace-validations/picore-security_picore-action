@@ -23,17 +23,21 @@ jobs:
 
       - name: Validate action.yml files
         run: |
-          python3 -c "import yaml, sys
+          python3 -c "import yaml
           files = ['action.yml', 'scan/action.yml', 'upload/action.yml']
+          images = set()
           for f in files:
               with open(f) as fh:
-                  yaml.safe_load(fh)
+                  action = yaml.safe_load(fh)
+              assert action['runs']['using'] == 'docker', f'{f}: expected a docker action'
+              images.add(action['runs']['image'])
               print(f'OK: {f}')
+          assert len(images) == 1, f'all actions must use the same image, found: {images}'
+          print('Image:', images.pop())
           "
 
-      - name: ShellCheck scripts
-        run: shellcheck scripts/*.sh
-
+  # The scanner image (ghcr.io/picore-security/picore-cli) is published by the picore-cli
+  # release: bump the image in the three action.yml files once it is out.
   smoke-test:
     name: Smoke test (${{ matrix.os }})
     needs: validate
@@ -41,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@v4
 
@@ -64,9 +68,12 @@ jobs:
           FULL_TOTAL: ${{ steps.full.outputs.total }}
           FULL_SARIF: ${{ steps.full.outputs.sarif-path }}
           SCAN_TOTAL: ${{ steps.scan.outputs.total }}
+          SCAN_REPORT: ${{ steps.scan.outputs.report-path }}
         run: |
           test -n "$FULL_TOTAL" && test -n "$SCAN_TOTAL"
-          test -s full-results/trivy.json && test -s full-results/meta.json
-          test -s "$FULL_SARIF"
-          jq -e '.status == "completed"' full-results/meta.json
-          jq -e '.scan_types == ["secret","iac"]' scan-results/meta.json
+          test -s full-results/report.json && test -s full-results/trivy.json && test -s full-results/opengrep.json && test -s full-results/sbom.cdx.json
+          test -s "$FULL_SARIF/trivy.sarif" && test -s "$FULL_SARIF/opengrep.sarif"
+          jq -e '.schema_version == 1 and ([.tools[].name] | sort) == ["opengrep","trivy"]' full-results/report.json
+          jq -e '.scan_types == ["code","dependency","secret","iac","quality","sbom"]' full-results/report.json
+          jq -e '.quality.metrics.languages | length > 0' full-results/report.json
+          jq -e '.scan_types == ["secret","iac"]' "$SCAN_REPORT"

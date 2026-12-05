@@ -1,78 +1,50 @@
 name: picore/scan
-description: Scan the repository with Trivy (dependencies, secrets, IaC) and write results for picore/upload.
+description: Scan the repository (code security, dependencies, secrets, IaC, code quality, SBOM) and write the results for picore/upload. Never fails the build on findings.
 
 inputs:
   scan-types:
-    description: "Comma-separated scan types: dependency, secret, iac"
-    default: dependency,secret,iac
+    description: "all (every scan type of the picore image), or comma-separated scan types: code-security, dependency, secret, iac, code-quality, sbom (SBOM & licenses)"
+    default: all
   path:
     description: Path to scan, relative to the workspace
     default: .
-  severity:
-    description: Severities to report (Trivy format)
-    default: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
-  ignore-unfixed:
-    description: Ignore vulnerabilities without a fix available
-    default: "false"
   skip-dirs:
-    description: Comma-separated directories to skip
+    description: Comma-separated directories to skip (node_modules is always skipped)
     default: ""
   sarif:
-    description: Also produce a SARIF file for GitHub Code Scanning
+    description: Also produce SARIF files for GitHub Code Scanning (one per tool, in <output-dir>/sarif)
     default: "false"
-  fail-on:
-    description: "Fail the job if findings at or above this severity exist: none, low, medium, high, critical"
-    default: none
   output-dir:
-    description: Directory where results are written
+    description: Directory where results are written, relative to the workspace
     default: picore-results
-  trivy-version:
-    description: Trivy version to install (e.g. v0.58.0) or latest
-    default: latest
 
 outputs:
   report-path:
-    description: Path to the Trivy JSON report
-    value: ${{ steps.scan.outputs.report-path }}
+    description: Path to the picore scan report (report.json)
   sarif-path:
-    description: Path to the SARIF report (when sarif is true)
-    value: ${{ steps.scan.outputs.sarif-path }}
+    description: Directory holding the SARIF files (when sarif is true); pass it to github/codeql-action/upload-sarif
+  sbom-path:
+    description: Path to the CycloneDX SBOM (scan type sbom, SBOM & licenses)
   critical:
     description: Number of critical findings
-    value: ${{ steps.scan.outputs.critical }}
   high:
     description: Number of high findings
-    value: ${{ steps.scan.outputs.high }}
   medium:
     description: Number of medium findings
-    value: ${{ steps.scan.outputs.medium }}
   low:
     description: Number of low findings
-    value: ${{ steps.scan.outputs.low }}
   total:
     description: Total number of findings
-    value: ${{ steps.scan.outputs.total }}
 
 runs:
-  using: composite
-  steps:
-    - name: Scan
-      id: scan
-      shell: bash
-      run: '"$GITHUB_ACTION_PATH/../scripts/scan.sh"'
-      env:
-        PICORE_SCAN_TYPES: ${{ inputs.scan-types }}
-        PICORE_SCAN_PATH: ${{ inputs.path }}
-        PICORE_SEVERITY: ${{ inputs.severity }}
-        PICORE_IGNORE_UNFIXED: ${{ inputs.ignore-unfixed }}
-        PICORE_SKIP_DIRS: ${{ inputs.skip-dirs }}
-        PICORE_SARIF: ${{ inputs.sarif }}
-        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
-        PICORE_TRIVY_VERSION: ${{ inputs.trivy-version }}
-
-    - name: Severity gate
-      shell: bash
-      run: '"$GITHUB_ACTION_PATH/../scripts/gate.sh"'
-      env:
-        PICORE_FAIL_ON: ${{ inputs.fail-on }}
-        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
+  using: docker
+  # Keep in sync with ../action.yml.
+  image: docker://ghcr.io/picore-security/picore-cli:0.1.1@sha256:74b9f9590cadef2f213c95d8d0481792f8c7b5584a3898bc55dec267ebfe8c91
+  args: [scan]
+  env:
+    PICORE_SCAN_TYPES: ${{ inputs.scan-types }}
+    PICORE_SCAN_PATH: ${{ inputs.path }}
+    PICORE_SKIP_DIRS: ${{ inputs.skip-dirs }}
+    PICORE_SARIF: ${{ inputs.sarif }}
+    PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
+    PICORE_UPLOAD: "false"

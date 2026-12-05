@@ -1,5 +1,5 @@
 name: picore-action
-description: Scan your repository for vulnerable dependencies, secrets and IaC misconfigurations, and upload results to picore.
+description: Scan your repository for code vulnerabilities, vulnerable dependencies, secrets and IaC misconfigurations, upload the results to picore and apply your build policy.
 author: PicAppSec
 
 branding:
@@ -9,35 +9,23 @@ branding:
 inputs:
   # ── Scan ──
   scan-types:
-    description: "Comma-separated scan types: dependency, secret, iac"
-    default: dependency,secret,iac
+    description: "all (every scan type of the picore image), or comma-separated scan types: code-security, dependency, secret, iac, code-quality, sbom (SBOM & licenses)"
+    default: all
   path:
     description: Path to scan, relative to the workspace
     default: .
-  severity:
-    description: Severities to report (Trivy format)
-    default: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
-  ignore-unfixed:
-    description: Ignore vulnerabilities without a fix available
-    default: "false"
   skip-dirs:
-    description: Comma-separated directories to skip
+    description: Comma-separated directories to skip (node_modules is always skipped)
     default: ""
   sarif:
-    description: Also produce a SARIF file for GitHub Code Scanning
+    description: Also produce SARIF files for GitHub Code Scanning (one per tool, in <output-dir>/sarif)
     default: "false"
-  fail-on:
-    description: "Fail the job if findings at or above this severity exist: none, low, medium, high, critical"
-    default: none
   output-dir:
-    description: Directory where results are written
+    description: Directory where results are written, relative to the workspace
     default: picore-results
-  trivy-version:
-    description: Trivy version to install (e.g. v0.58.0) or latest
-    default: latest
   # ── Upload ──
   client-id:
-    description: picore service account client ID. Upload is skipped when empty.
+    description: picore service account client ID. Upload (and the build policy) is skipped when empty.
     default: ""
   client-secret:
     description: picore service account client secret
@@ -45,83 +33,46 @@ inputs:
   api-url:
     description: picore API base URL
     default: https://picore.dev/api/v1
-  cli-version:
-    description: Version of the picore CLI (@picore/cli) used for the upload
-    default: 0.0.5
-  fail-on-upload-error:
-    description: Fail the job if the upload fails
-    default: "true"
 
 outputs:
   report-path:
-    description: Path to the Trivy JSON report
-    value: ${{ steps.scan.outputs.report-path }}
+    description: Path to the picore scan report (report.json)
   sarif-path:
-    description: Path to the SARIF report (when sarif is true)
-    value: ${{ steps.scan.outputs.sarif-path }}
+    description: Directory holding the SARIF files (when sarif is true); pass it to github/codeql-action/upload-sarif
+  sbom-path:
+    description: Path to the CycloneDX SBOM (scan type sbom, SBOM & licenses)
   critical:
     description: Number of critical findings
-    value: ${{ steps.scan.outputs.critical }}
   high:
     description: Number of high findings
-    value: ${{ steps.scan.outputs.high }}
   medium:
     description: Number of medium findings
-    value: ${{ steps.scan.outputs.medium }}
   low:
     description: Number of low findings
-    value: ${{ steps.scan.outputs.low }}
   total:
     description: Total number of findings
-    value: ${{ steps.scan.outputs.total }}
   scan-id:
-    description: ID of the scan created in picore
-    value: ${{ steps.upload.outputs.scan-id }}
+    description: ID of the scan created in picore (when uploaded)
+  sbom-id:
+    description: ID of the SBOM recorded in picore (when uploaded and recorded)
+  verdict:
+    description: "Build policy verdict returned by picore, security, quality and licenses together: pass, fail or error (when uploaded)"
+  license-verdict:
+    description: "License build policy verdict on the uploaded SBOM: pass, fail or error (when uploaded and the license build policy is enabled)"
 
 runs:
-  using: composite
-  steps:
-    - name: Scan
-      id: scan
-      shell: bash
-      run: '"$GITHUB_ACTION_PATH/scripts/scan.sh"'
-      env:
-        PICORE_SCAN_TYPES: ${{ inputs.scan-types }}
-        PICORE_SCAN_PATH: ${{ inputs.path }}
-        PICORE_SEVERITY: ${{ inputs.severity }}
-        PICORE_IGNORE_UNFIXED: ${{ inputs.ignore-unfixed }}
-        PICORE_SKIP_DIRS: ${{ inputs.skip-dirs }}
-        PICORE_SARIF: ${{ inputs.sarif }}
-        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
-        PICORE_TRIVY_VERSION: ${{ inputs.trivy-version }}
-
-    - name: Set up Node.js
-      if: inputs.client-id != ''
-      uses: actions/setup-node@v4
-      with:
-        node-version: "22"
-
-    - name: Upload
-      id: upload
-      if: inputs.client-id != ''
-      shell: bash
-      run: '"$GITHUB_ACTION_PATH/scripts/upload.sh"'
-      env:
-        PICORE_CLIENT_ID: ${{ inputs.client-id }}
-        PICORE_CLIENT_SECRET: ${{ inputs.client-secret }}
-        PICORE_API_URL: ${{ inputs.api-url }}
-        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
-        PICORE_CLI_VERSION: ${{ inputs.cli-version }}
-        PICORE_FAIL_ON_UPLOAD_ERROR: ${{ inputs.fail-on-upload-error }}
-
-    - name: Upload skipped
-      if: inputs.client-id == ''
-      shell: bash
-      run: echo "::notice::picore upload skipped (no client-id provided)"
-
-    - name: Severity gate
-      shell: bash
-      run: '"$GITHUB_ACTION_PATH/scripts/gate.sh"'
-      env:
-        PICORE_FAIL_ON: ${{ inputs.fail-on }}
-        PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
+  using: docker
+  # Pinned picore scanner image (CLI + scanners), by digest. Bump with each @picore/cli release
+  # (the digest is in the summary of the picore-cli Release run).
+  image: docker://ghcr.io/picore-security/picore-cli:0.1.1@sha256:74b9f9590cadef2f213c95d8d0481792f8c7b5584a3898bc55dec267ebfe8c91
+  args: [scan]
+  env:
+    PICORE_SCAN_TYPES: ${{ inputs.scan-types }}
+    PICORE_SCAN_PATH: ${{ inputs.path }}
+    PICORE_SKIP_DIRS: ${{ inputs.skip-dirs }}
+    PICORE_SARIF: ${{ inputs.sarif }}
+    PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}
+    PICORE_UPLOAD: ${{ inputs.client-id != '' }}
+    PICORE_CLIENT_ID: ${{ inputs.client-id }}
+    PICORE_CLIENT_SECRET: ${{ inputs.client-secret }}
+    PICORE_API_URL: ${{ inputs.api-url }}
