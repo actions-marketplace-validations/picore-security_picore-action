@@ -11,7 +11,7 @@ GitHub Action for application security. It scans your repository for:
 | `secret`     | Hard-coded secrets (API keys, tokens, private keys…)           | Trivy |
 | `iac`        | Misconfigurations in Dockerfile, Terraform, Kubernetes, etc.   | Trivy |
 
-Then it uploads the findings to the [picore](https://picore.dev) platform, which applies your organization's **build policy** (Rules & Policies → Policies) and tells the action whether the build must fail.
+Then it uploads the findings to the [picore](https://www.picore.dev) platform, which applies your organization's **build policy** (Rules & Policies → Policies) and tells the action whether the build must fail.
 
 The action runs the [picore CLI](https://www.npmjs.com/package/@picore/cli) in the picore scanner image (`ghcr.io/picore-security/picore-cli`), which ships the CLI and pinned versions of the scanners. It is a Docker action: **it runs on Linux runners** (`ubuntu-latest`, `ubuntu-24.04-arm`, or self-hosted Linux runners with Docker). The scans only read files, so a Linux job gives the same results for any project, including macOS or Windows ones.
 
@@ -102,7 +102,7 @@ jobs:
 |---|---|---|
 | `client-id` | | picore service account client ID (needs the `scan:upload` permission) |
 | `client-secret` | | picore service account client secret |
-| `api-url` | `https://picore.dev/api/v1` | picore API base URL |
+| `api-url` | `https://www.picore.dev/api/v1` | picore API base URL |
 | `fail-on-upload-error` | `true` | `picore-action/upload` only: fail the job if the upload fails or the build policy cannot be evaluated (otherwise only a warning). `picore-action` always fails the job in that case |
 | `output-dir` | `picore-results` | Directory that holds the scan results |
 

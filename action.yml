@@ -32,7 +32,7 @@ inputs:
     default: ""
   api-url:
     description: picore API base URL
-    default: https://picore.dev/api/v1
+    default: https://www.picore.dev/api/v1
 
 outputs:
   report-path:

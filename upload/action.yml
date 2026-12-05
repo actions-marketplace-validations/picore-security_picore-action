@@ -10,7 +10,7 @@ inputs:
     required: true
   api-url:
     description: picore API base URL
-    default: https://picore.dev/api/v1
+    default: https://www.picore.dev/api/v1
   output-dir:
     description: Directory containing report.json from picore/scan, relative to the workspace
     default: picore-results
