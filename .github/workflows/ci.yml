@@ -36,7 +36,7 @@ jobs:
           print('Image:', images.pop())
           "
 
-  # The scanner image (ghcr.io/picore-hq/picore-cli) is published by the picore-cli
+  # The scanner image (ghcr.io/picore-security/picore-cli) is published by the picore-cli
   # release: bump the image in the three action.yml files once it is out.
   smoke-test:
     name: Smoke test (${{ matrix.os }})
@@ -71,9 +71,9 @@ jobs:
           SCAN_REPORT: ${{ steps.scan.outputs.report-path }}
         run: |
           test -n "$FULL_TOTAL" && test -n "$SCAN_TOTAL"
-          test -s full-results/report.json && test -s full-results/trivy.json && test -s full-results/opengrep.json
+          test -s full-results/report.json && test -s full-results/trivy.json && test -s full-results/opengrep.json && test -s full-results/sbom.cdx.json
           test -s "$FULL_SARIF/trivy.sarif" && test -s "$FULL_SARIF/opengrep.sarif"
           jq -e '.schema_version == 1 and ([.tools[].name] | sort) == ["opengrep","trivy"]' full-results/report.json
-          jq -e '.scan_types == ["code","dependency","secret","iac","quality"]' full-results/report.json
+          jq -e '.scan_types == ["code","dependency","secret","iac","quality","sbom"]' full-results/report.json
           jq -e '.quality.metrics.languages | length > 0' full-results/report.json
           jq -e '.scan_types == ["secret","iac"]' "$SCAN_REPORT"

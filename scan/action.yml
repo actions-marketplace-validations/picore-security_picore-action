@@ -1,16 +1,13 @@
 name: picore/scan
-description: Scan the repository (code security, dependencies, secrets, IaC) and write the results for picore/upload. Never fails the build on findings.
+description: Scan the repository (code security, dependencies, secrets, IaC, code quality, SBOM) and write the results for picore/upload. Never fails the build on findings.
 
 inputs:
   scan-types:
-    description: "all (every scan type of the picore image), or comma-separated scan types: code-security, dependency, secret, iac, code-quality"
+    description: "all (every scan type of the picore image), or comma-separated scan types: code-security, dependency, secret, iac, code-quality, sbom (SBOM & licenses)"
     default: all
   path:
     description: Path to scan, relative to the workspace
     default: .
-  ignore-unfixed:
-    description: Ignore dependency vulnerabilities without a fix available
-    default: "false"
   skip-dirs:
     description: Comma-separated directories to skip (node_modules is always skipped)
     default: ""
@@ -26,6 +23,8 @@ outputs:
     description: Path to the picore scan report (report.json)
   sarif-path:
     description: Directory holding the SARIF files (when sarif is true); pass it to github/codeql-action/upload-sarif
+  sbom-path:
+    description: Path to the CycloneDX SBOM (scan type sbom, SBOM & licenses)
   critical:
     description: Number of critical findings
   high:
@@ -40,12 +39,11 @@ outputs:
 runs:
   using: docker
   # Keep in sync with ../action.yml.
-  image: docker://ghcr.io/picore-hq/picore-cli:0.1.0
+  image: docker://ghcr.io/picore-security/picore-cli:0.1.1@sha256:74b9f9590cadef2f213c95d8d0481792f8c7b5584a3898bc55dec267ebfe8c91
   args: [scan]
   env:
     PICORE_SCAN_TYPES: ${{ inputs.scan-types }}
     PICORE_SCAN_PATH: ${{ inputs.path }}
-    PICORE_IGNORE_UNFIXED: ${{ inputs.ignore-unfixed }}
     PICORE_SKIP_DIRS: ${{ inputs.skip-dirs }}
     PICORE_SARIF: ${{ inputs.sarif }}
     PICORE_OUTPUT_DIR: ${{ inputs.output-dir }}

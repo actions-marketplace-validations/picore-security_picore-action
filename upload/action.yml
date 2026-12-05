@@ -22,12 +22,16 @@ outputs:
   scan-id:
     description: ID of the scan created in picore
   verdict:
-    description: "Build policy verdict returned by picore: pass, fail or error"
+    description: "Build policy verdict returned by picore, security, quality and licenses together: pass, fail or error"
+  sbom-id:
+    description: ID of the SBOM recorded in picore (when the scan produced one and picore recorded it)
+  license-verdict:
+    description: "License build policy verdict on the uploaded SBOM: pass, fail or error (when the license build policy is enabled)"
 
 runs:
   using: docker
   # Keep in sync with ../action.yml.
-  image: docker://ghcr.io/picore-hq/picore-cli:0.1.0
+  image: docker://ghcr.io/picore-security/picore-cli:0.1.1@sha256:74b9f9590cadef2f213c95d8d0481792f8c7b5584a3898bc55dec267ebfe8c91
   args: [upload, scan]
   env:
     PICORE_FROM_DIR: ${{ inputs.output-dir }}
